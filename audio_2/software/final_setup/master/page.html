@@ -1,0 +1,185 @@
+<!DOCTYPE html>
+<html>
+    <head>
+        <title>Kicker TFF Interface</title>
+        <meta name="viewport" content="width=device-width, initial-scale=1">
+        <meta charset="UTF-8">
+        <style>
+            body{font-family:Arial;text-align:center;margin-top:10px;background-color:#222;color:white}
+            .btn{display:block;width:90%;max-width:350px;padding:15px;margin:8px auto;font-size:18px;color:white;border:none;border-radius:8px;cursor:pointer;text-decoration:none}
+            .btn:active{opacity:0.7}
+            .btn-green{background-color:#28a745}
+            .btn-blue{background-color:#007bff}
+            .btn-red{background-color:#dc3545}
+            .btn-yellow{background-color:#ffc107;color:black}
+            .btn-purple{background-color:#6f42c1}
+            .volume-box{width:90%;max-width:350px;margin:16px auto;background:#333;border-radius:10px;padding:14px 20px;box-sizing:border-box}
+            .volume-box label{font-size:15px;color:#ccc;display:block;margin-bottom:10px}
+            .volume-row{display:flex;align-items:center;gap:12px}
+            .volume-row input[type=range]{flex:1;accent-color:#ffc107;height:6px;cursor:pointer}
+            .volume-val{font-size:18px;font-weight:bold;color:#ffc107;min-width:28px;text-align:right}
+            .tick-labels{display:flex;justify-content:space-between;font-size:11px;color:#888;margin-top:4px;padding:0 2px}
+
+            .field-box{width:90%;max-width:350px;margin:16px auto;background:#333;border-radius:10px;padding:14px;box-sizing:border-box}
+            .field-box label{font-size:15px;color:#ccc;display:block;margin-bottom:10px}
+            #field{width:100%;height:auto;touch-action:none;border-radius:6px;display:block;-webkit-user-select:none;user-select:none}
+            #ball{cursor:grab;touch-action:none}
+            #ball:active{cursor:grabbing}
+        </style>
+    </head>
+    <body>
+        <h1>TFF Controller</h1>
+		
+        <div class="volume-box">
+        <label for="vol">🔊 Lautstärke</label>
+        <div class="volume-row">
+            <span style="font-size:13px;color:#888">0</span>
+            <input type="range" id="vol" min="0" max="30" step="5" value="{{VOLUME}}" oninput="updateVol(this.value)" onchange="updateVol(this.value)">
+            <span style="font-size:13px;color:#888">30</span>
+            <span class="volume-val" id="volVal">{{VOLUME}}</span>
+        </div>
+        </div>
+
+        <div class="field-box">
+            <label>⚽ Ballposition (ziehen)</label>
+            <svg id="field" viewBox="0 0 1000 600" xmlns="http://www.w3.org/2000/svg">
+                <!-- Spielfeld -->
+                <rect x="0" y="0" width="1000" height="600" fill="#1e7a34" stroke="white" stroke-width="4"/>
+                <!-- Mittellinie und Anstoßkreis -->
+                <line x1="500" y1="0" x2="500" y2="600" stroke="white" stroke-width="3"/>
+                <circle cx="500" cy="300" r="80" fill="none" stroke="white" stroke-width="3"/>
+                <circle cx="500" cy="300" r="4" fill="white"/>
+                <!-- Tor links -->
+                <rect x="0" y="225" width="60" height="150" fill="none" stroke="white" stroke-width="3"/>
+                <line x1="0" y1="225" x2="0" y2="375" stroke="#ffc107" stroke-width="8"/>
+                <!-- Tor rechts -->
+                <rect x="940" y="225" width="60" height="150" fill="none" stroke="white" stroke-width="3"/>
+                <line x1="1000" y1="225" x2="1000" y2="375" stroke="#ffc107" stroke-width="8"/>
+                <!-- Ball -->
+                <circle id="ball" cx="{{BALL_X}}" cy="{{BALL_Y}}" r="20" fill="white" stroke="#222" stroke-width="3"/>
+            </svg>
+        </div>
+
+        <hr style="border-color:#444;width:80%">
+
+        <button class="btn btn-green" onclick="sendCommand('anpfiff')">Anpfiff Pfeife</button>
+        <button class="btn btn-green" onclick="sendCommand('jubel')">Tor Jubel</button>
+        <button class="btn btn-green" onclick="sendCommand('awww')">Awww (Schade)</button>
+        <button class="btn btn-green" onclick="sendCommand('goal')">Goal Sound</button>
+
+        <hr style="border-color:#444;width:80%">
+
+        <button class="btn btn-blue" onclick="sendCommand('ger')">Hymne DE</button>
+        <button class="btn btn-blue" onclick="sendCommand('fcb')">Hymne FC Bayern</button>
+
+        <hr style="border-color:#444;width:80%">
+
+        <button class="btn btn-red" onclick="sendCommand('laola')">Laola Welle</button>
+        <button class="btn btn-red" onclick="sendCommand('schiri')">Schiri, der hat schon Gelb!</button>
+        <button class="btn btn-red" onclick="sendCommand('boo')">Boo (Ausbuhen)</button>
+        <button class="btn btn-red" onclick="sendCommand('grillen')">Grillen Zirpen</button>
+
+        <script>
+            // ---- Lautstärke ----
+            // Kein location.reload() mehr pro Tick: das würde bei jeder
+            // Sliderbewegung die ganze Seite neu laden. Stattdessen wird
+            // der Wert nur live angezeigt und (leicht entprellt) an den
+            // Pico geschickt. Robust gegen Netzwerkfehler (fetch().catch).
+            let volTimer = null;
+            function updateVol(v){
+                document.getElementById('volVal').textContent = v;
+                clearTimeout(volTimer);
+                volTimer = setTimeout(() => {
+                    fetch('/volume?v=' + v).catch(() => {});
+                }, 120);
+            }
+
+            function sendCommand(cmd){
+                fetch('/' + cmd).catch(() => {});
+                location.reload();
+            }
+
+            // ---- Spielfeld / Ball ----
+            const field = document.getElementById('field');
+            const ball  = document.getElementById('ball');
+            const FIELD_W = 1000, FIELD_H = 600, BALL_R = 20;
+
+            let ballX = parseFloat(ball.getAttribute('cx'));
+            let ballY = parseFloat(ball.getAttribute('cy'));
+            let dragging = false;
+
+            function clamp(v, min, max){ return Math.max(min, Math.min(max, v)); }
+
+            function toFieldPoint(evt){
+                const pt = field.createSVGPoint();
+                pt.x = evt.clientX;
+                pt.y = evt.clientY;
+                const ctm = field.getScreenCTM();
+                if (!ctm) return null;
+                return pt.matrixTransform(ctm.inverse());
+            }
+
+            function setBallPosition(x, y){
+                ballX = clamp(x, BALL_R, FIELD_W - BALL_R);
+                ballY = clamp(y, BALL_R, FIELD_H - BALL_R);
+                ball.setAttribute('cx', ballX);
+                ball.setAttribute('cy', ballY);
+            }
+
+            // Ballposition an den Pico melden -> setzt dort die Statemaschine.
+            // Wird beim Ziehen entprellt geschickt und beim Loslassen final
+            // nochmal garantiert, damit die letzte Position sicher ankommt.
+            let ballSendTimer = null;
+            let lastBallSend = 0;
+            function sendBallPosition(force){
+                const now = Date.now();
+                const x = Math.round(ballX);
+                const y = Math.round(ballY);
+                const doSend = () => {
+                    lastBallSend = Date.now();
+                    fetch('/ball?x=' + x + '&y=' + y).catch(() => {});
+                };
+                if (force) {
+                    clearTimeout(ballSendTimer);
+                    doSend();
+                    return;
+                }
+                if (now - lastBallSend > 80) {
+                    doSend();
+                } else {
+                    clearTimeout(ballSendTimer);
+                    ballSendTimer = setTimeout(doSend, 80);
+                }
+            }
+
+            function onPointerDown(evt){
+                dragging = true;
+                ball.setPointerCapture(evt.pointerId);
+                evt.preventDefault();
+            }
+
+            function onPointerMove(evt){
+                if (!dragging) return;
+                const p = toFieldPoint(evt);
+                if (!p) return;
+                setBallPosition(p.x, p.y);
+                sendBallPosition(false);
+                evt.preventDefault();
+            }
+
+            function onPointerUp(evt){
+                if (!dragging) return;
+                dragging = false;
+                sendBallPosition(true); // finale Position sicher senden
+            }
+
+            ball.addEventListener('pointerdown', onPointerDown);
+            ball.addEventListener('pointermove', onPointerMove);
+            ball.addEventListener('pointerup', onPointerUp);
+            ball.addEventListener('pointercancel', onPointerUp);
+
+            // Feldgröße einmalig beim Laden an den Pico melden.
+            fetch('/field?w=' + FIELD_W + '&h=' + FIELD_H).catch(() => {});
+        </script>
+    </body>
+</html>
