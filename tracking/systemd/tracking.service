@@ -1,0 +1,17 @@
+[Unit]
+Description=Table Football Ball Tracking Service
+After=network-online.target mosquitto.service
+Wants=network-online.target mosquitto.service
+
+[Service]
+Type=simple
+User=pi
+Group=pi
+SupplementaryGroups=i2c video
+WorkingDirectory=/home/pi/Table_football/tracking
+ExecStart=/home/pi/Table_football/venv/bin/python main.py --headless --camera picam
+Restart=on-failure
+RestartSec=3
+
+[Install]
+WantedBy=multi-user.target
