@@ -307,6 +307,30 @@ def api_admin_pico_command(pico_id: str):
             return jsonify({"error": "message required"}), 400
         payload["message"] = msg[:64]
     mqtt_client.publish_cmd(pico_id, payload)
+    if cmd == "reset_match":
+        mqtt_client.publish_tracking_cmd({"cmd": "reset_score"})
+    return jsonify({"ok": True})
+
+
+@app.route("/api/admin/tracking/status")
+@admin_required
+def api_admin_tracking_status():
+    """Return latest tracking telemetry with liveness flag."""
+    status = state.get_tracking_status()
+    received_at = status.get("received_at", 0.0)
+    online = bool(received_at and (time.time() - received_at) < 5.0)
+    return jsonify({**status, "online": online})
+
+
+@app.route("/api/admin/tracking/command", methods=["POST"])
+@admin_required
+def api_admin_tracking_command():
+    """Forward admin control command to local tracking service."""
+    data = request.get_json(silent=True) or {}
+    cmd = data.get("cmd")
+    if cmd not in ("reset_score", "reset_state"):
+        return jsonify({"error": "unknown tracking command"}), 400
+    mqtt_client.publish_tracking_cmd({"cmd": cmd})
     return jsonify({"ok": True})
 
 
@@ -392,6 +416,7 @@ def api_admin_reset_table(table_id: int):
         session_id=None,
         started_at=None,
     )
+    mqtt_client.publish_tracking_cmd({"cmd": "reset_score"})
     _refresh_table(table_id)
     return jsonify({"ok": True})
 
@@ -448,6 +473,7 @@ def api_admin_stop(table_id: int):
                              score_a=0, score_b=0, fastest_shot=0,
                              winner_side=None, winner_player_id=None,
                              session_id=None, started_at=None)
+    mqtt_client.publish_tracking_cmd({"cmd": "reset_score"})
     _refresh_table(table_id)
     return jsonify({"ok": True})
 

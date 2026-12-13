@@ -21,6 +21,8 @@ Notes:
 
 @author: richard
 """
+import json
+from pathlib import Path
 import cv2
 import numpy as np
 
@@ -289,7 +291,7 @@ def manualCornerCorrection(rawframe_bgr, detectedCorner, corner):
 
 
 
-def calculateProjectionMatrix(rawframe_hsv, rawframe_bgr, fieldSize_mm=(1200, 680)):
+def calculateProjectionMatrix(rawframe_hsv, rawframe_bgr, fieldSize_mm=(1200, 680), interactive=True):
     """
     Calculates the projection matrix required to project the passed image, so that the field corners are the new image corners. Asks for manual confirmation of the detected corners.
 
@@ -421,8 +423,8 @@ def calculateProjectionMatrix(rawframe_hsv, rawframe_bgr, fieldSize_mm=(1200, 68
     except:
         print("oops at TLFC")
     finally:
-        # Manual correction:
-        tlfc = manualCornerCorrection(rawframe_bgr, tlfc, "top left")
+        if interactive:
+            tlfc = manualCornerCorrection(rawframe_bgr, tlfc, "top left")
 
 
     """ BLFC: """
@@ -450,8 +452,8 @@ def calculateProjectionMatrix(rawframe_hsv, rawframe_bgr, fieldSize_mm=(1200, 68
     except:
         print("oops at BLFC")
     finally:
-        # Manual correction:
-        blfc = manualCornerCorrection(rawframe_bgr, blfc, "bottom left")
+        if interactive:
+            blfc = manualCornerCorrection(rawframe_bgr, blfc, "bottom left")
     
     
     """ TRFC: """
@@ -481,8 +483,8 @@ def calculateProjectionMatrix(rawframe_hsv, rawframe_bgr, fieldSize_mm=(1200, 68
     except:
         print("oops at TRFC")
     finally:
-        # Manual correction:
-        trfc = manualCornerCorrection(rawframe_bgr, trfc, "top right")
+        if interactive:
+            trfc = manualCornerCorrection(rawframe_bgr, trfc, "top right")
     
     
     """ BRFC: """
@@ -510,8 +512,8 @@ def calculateProjectionMatrix(rawframe_hsv, rawframe_bgr, fieldSize_mm=(1200, 68
     except:
         print("oops at BRFC")
     finally:
-        # Manual correction:
-        brfc = manualCornerCorrection(rawframe_bgr, brfc, "bottom right")
+        if interactive:
+            brfc = manualCornerCorrection(rawframe_bgr, brfc, "bottom right")
     
     
     """ Calculating the projection matrix: """
@@ -524,16 +526,36 @@ def calculateProjectionMatrix(rawframe_hsv, rawframe_bgr, fieldSize_mm=(1200, 68
     
     # Generate field corner source list (assuming the corners are found):
     #print(tlfc, blfc, trfc, brfc)
+    if any(c is None for c in (tlfc, blfc, trfc, brfc)):
+        raise RuntimeError(f"Calibration failed to detect all four corners: {(tlfc, blfc, trfc, brfc)}")
+
     src = np.array([tlfc, blfc, trfc, brfc], dtype=np.float32)
 
-    # Generate corner destination list:
-    dst = np.array([(0,               0),                                      #TLD (white)
-                    (0,               fieldSize_mm[1]),                        #BLD (white)
-                    (fieldSize_mm[0], 0),                                      #TRD (black)
-                    (fieldSize_mm[0], fieldSize_mm[1])],                       #BRD (black)
-                   dtype = np.float32)
-                
-    # Calculate perspective transformation matrix:
-    #P = np.eye(3)
+    dst = np.array([(0,               0),
+                    (0,               fieldSize_mm[1]),
+                    (fieldSize_mm[0], 0),
+                    (fieldSize_mm[0], fieldSize_mm[1])],
+                   dtype=np.float32)
+
     P = cv2.getPerspectiveTransform(src, dst)
     return P
+
+
+def save_calibration(path, projection, field_size_mm=(1200, 680)) -> None:
+    """Persist homography matrix and field dimensions to JSON."""
+    payload = {
+        "field_size_mm": [int(field_size_mm[0]), int(field_size_mm[1])],
+        "projection": projection.tolist(),
+    }
+    Path(path).write_text(json.dumps(payload, indent=2), encoding="utf-8")
+
+
+def load_calibration(path):
+    """Load saved homography matrix and field size, or return (None, None) if missing."""
+    p = Path(path)
+    if not p.exists():
+        return None, None
+    data = json.loads(p.read_text(encoding="utf-8"))
+    proj = np.array(data["projection"], dtype=np.float64)
+    field_size = tuple(int(v) for v in data.get("field_size_mm", [1200, 680]))
+    return proj, field_size

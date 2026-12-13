@@ -27,6 +27,9 @@ _tables: dict[int, dict] = {}
 # pico_id -> {"online": bool, "last_seen": iso_str, ...}
 _picos: dict[str, dict] = {}
 
+# Latest local ball-tracking telemetry (published over MQTT on single-Pi setup)
+_tracking: dict[str, Any] = {}
+
 # Connected SSE clients. Each client owns a bounded Queue.
 _clients: list[queue.Queue] = []
 
@@ -76,6 +79,21 @@ def get_pico_status(pico_id: str) -> dict:
 def list_pico_statuses() -> dict[str, dict]:
     with _lock:
         return {k: dict(v) for k, v in _picos.items()}
+
+
+# ---------------------------------------------------------------------------
+# Tracking telemetry
+# ---------------------------------------------------------------------------
+
+def set_tracking_status(data: dict) -> None:
+    with _lock:
+        _tracking.clear()
+        _tracking.update(data)
+
+
+def get_tracking_status() -> dict:
+    with _lock:
+        return dict(_tracking)
 
 
 # ---------------------------------------------------------------------------
