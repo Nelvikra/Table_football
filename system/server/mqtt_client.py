@@ -398,6 +398,7 @@ def _finish_match(table_id: int, score_a: int, score_b: int, fastest: float,
         session_id=session_id,
     )
     log.info("Table %s GAME_OVER %s-%s, winner=%s", table_id, score_a, score_b, winner_side)
+    publish_tracking_cmd({"cmd": "reset_score"})
     _refresh_snapshot_and_broadcast(table_id)
 
 
@@ -445,6 +446,13 @@ def _on_message(_client, _userdata, msg) -> None:
     log.debug("MQTT %s %s", msg.topic, payload)
     parts = msg.topic.split("/")
     try:
+        # tablefootball/tracking/status
+        if len(parts) == 3 and parts[0] == "tablefootball" and parts[1] == "tracking":
+            if parts[2] == "status":
+                status = {**payload, "received_at": time.time()}
+                state.set_tracking_status(status)
+                state.broadcast("tracking_status", status, lossy=True)
+            return
         # tablefootball/pico/<id>/{heartbeat,status,...}
         if len(parts) == 4 and parts[0] == "tablefootball" and parts[1] == "pico":
             pico_id, leaf = parts[2], parts[3]
@@ -554,6 +562,7 @@ def force_board_reset(table_id: int) -> None:
     if not snap:
         return
     publish_sync(table_id, {**snap, "state": "WAITING", "team_a": [], "team_b": []})
+    publish_tracking_cmd({"cmd": "reset_score"})
 
 
 def _send_player_response(pico_id: str | None, uid: str, player, table_id: int) -> None:
@@ -613,3 +622,8 @@ def publish_players_directory() -> None:
 
 def publish_cmd(pico_id: str, payload: dict) -> None:
     _pub(f"tablefootball/pico/{pico_id}/cmd", payload, qos=1)
+
+
+def publish_tracking_cmd(payload: dict) -> None:
+    """Send control command (e.g. reset_score) to local ball-tracking service."""
+    _pub("tablefootball/tracking/cmd", payload, qos=1)
